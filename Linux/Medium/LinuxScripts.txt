@@ -1,0 +1,123 @@
+5 Tiny Linux Bash Scripts That Tell You More About the System Than 50 Commands
+22-Nov-2026
+
+https://meetcyber.net/5-tiny-linux-bash-scripts-that-tell-you-more-about-the-system-than-50-commands-3f63617960ba?sk=142d01372b9fb2b5659d10d82fa7d0a0
+
+
+01.
+01. sysinfo.sh : Meet your system in just 2 seconds
+
+#!/usr/bin/env bash
+# sysinfo.sh : who is this machine?
+. /etc/os-release
+cpu=$(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2 | xargs)
+
+echo "Hostname : $(hostname)"
+echo "OS       : $PRETTY_NAME"
+echo "Kernel   : $(uname -r)"
+echo "Arch     : $(uname -m)"
+echo "Uptime   : $(uptime -p)"
+echo "User     : $USER (UID $(id -u))"
+echo "Shell    : $SHELL"
+echo "CPU      : ${cpu:-unknown}"
+echo "Cores    : $(nproc)"
+echo "RAM      : $(free -h | awk '/^Mem/ {print $2}')"
+
+
+
+02.
+02. health.sh : Is this Machine Ok Right Now ?
+
+#!/usr/bin/env bash
+# health.sh : is this machine okay right now?
+read l1 l5 l15 _ < /proc/loadavg
+cores=$(nproc)
+mood=$(awk -v l="$l1" -v c="$cores" 'BEGIN { print (l > c) ? "OVERLOADED" : "relaxed" }')
+echo "Load     : $l1  $l5  $l15  on $cores cores  ($mood)"
+
+free -m | awk '/^Mem/ { printf "RAM      : %d MB used, %d MB available of %d MB\n", $3, $7, $2 }'
+echo
+
+echo "Disk usage:"
+df -h --output=target,pcent -x tmpfs -x devtmpfs -x squashfs | tail -n +2 |
+while read -r mount pct; do
+  n=${pct%\%}
+  if   [ "$n" -ge 90 ]; then flag=$'\e[31mDANGER\e[0m'
+  elif [ "$n" -ge 75 ]; then flag=$'\e[33mwatch it\e[0m'
+  else                       flag=$'\e[32mok\e[0m'
+  fi
+  printf "  %-22s %5s  %s\n" "$mount" "$pct" "$flag"
+done
+
+
+
+03.
+03. hogs.sh : What is eating my CPU and RAM ?
+
+#!/usr/bin/env bash
+# hogs.sh : who is eating my CPU and RAM?
+echo "Top 5 by CPU"
+ps -eo pid,user,%cpu,%mem,comm --sort=-%cpu | head -n 6
+echo
+
+echo "Top 5 by memory"
+ps -eo pid,user,%cpu,%mem,comm --sort=-%mem | head -n 6
+echo
+
+echo "Processes running : $(ps -e --no-headers | wc -l)"
+echo "Zombie processes  : $(ps -eo stat --no-headers | grep -c '^Z')"
+
+
+
+04.
+04. netinfo.sh : How does this machine talk to world ?
+
+#!/usr/bin/env bash
+# netinfo.sh : how does this machine talk to the world?
+echo "Local IP  : $(hostname -I | awk '{print $1}')"
+echo "Gateway   : $(ip route | awk '/^default/ {print $3; exit}')"
+echo "DNS       : $(awk '/^nameserver/ {print $2}' /etc/resolv.conf | xargs)"
+echo "Public IP : $(curl -s --max-time 5 ifconfig.me || echo unavailable)"
+echo
+
+echo "Interfaces:"
+ip -br addr show
+echo
+
+echo "Ports listening for connections:"
+ss -tuln | awk 'NR > 1 {print $1, $5}' | sort -u | column -t
+
+
+
+05.
+05. secaudit.sh : A 30 second security check
+
+#!/usr/bin/env bash
+# secaudit.sh : a 30 second security check (run with sudo)
+echo "Accounts with root power (UID 0):"
+awk -F: '$3 == 0 {print "  " $1}' /etc/passwd
+echo
+
+echo "Users who can actually log in:"
+grep -Ev 'nologin|false$' /etc/passwd | cut -d: -f1 | xargs | sed 's/^/  /'
+echo
+
+echo "Sudo group members:"
+getent group sudo wheel | cut -d: -f4 | tr ',' ' ' | xargs | sed 's/^/  /'
+echo
+
+echo "Logged in right now:"
+who
+echo
+
+echo "Last 5 logins:"
+last -n 5 | head -n 5
+echo
+
+if [ -r /var/log/auth.log ]; then
+  fails=$(grep -c "Failed password" /var/log/auth.log)
+else
+  fails=$(journalctl -q -u ssh -u sshd 2>/dev/null | grep -c "Failed password")
+fi
+echo "Failed SSH password attempts : $fails"
+echo "Files in /etc changed today  : $(find /etc -type f -mtime -1 2>/dev/null | wc -l)"
