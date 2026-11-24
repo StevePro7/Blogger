@@ -1,0 +1,56 @@
+Goals  2026
+24-Nov-2026
+
+01. Python Code Quality drive
+Lead team book club focused on Fluent Python facilitating in (bi-]weekly discussions to
+translate key concepts into actionable refactoring guidelines with Python coding standards
+that promote code quality, reuse composability, and reduced code duplication.
+
+
+Specific:	Code architecture, consistency, refactoring, reuse and code quality
+Measurable:	Documented best practices + code review with duplication reduction
+Attainable:	Achievable within normal workflows rather than large-scale re-wites
+Relevant: 	Improve code maintainability while reinforcing shared team knowledge
+Time-bound:	Q3-2026 
+
+
+
+02. GDL3D migration
+Help migrate existing PyTorch3D-based Deep Learning codebase into the team Mono Repo code base by transitioning 
+existing dependency management from Conda to UV.  This goal mayinclude having to manually build custom PyTorch3D
+and/or TorchSparse wheels and upload to the internal PyPi Artifacts feed all fully documented.
+
+
+Specific:	PyTorch3D to Mono-repo with UV including dependencies
+Measurable:	Code migrated + published, package mgr switched, doco
+Attainable:	Functionality parity not feature expansion
+Relevant: 	Platform consistency and Production impact
+Time-bound:	Q1-2026 
+
+
+
+03. GDL3D  refactor
+Prototype / port existing 3D Azure ML REST endpoint(s) that serves Deep Learning model[s] to ensure functional parity 
+with the new CI/CD automation pipeline for improved maintainability.  Also, seek opportunities to contribute to 
+further code refactors, re-design / code architecture, unit and system tests etc. ideally shape solution(s) to model 
+inference going forward.
+
+Specific:	Azure ML endpoint(s) code port integrate into Mono-repo
+Measurable:	Endpoint(s) auto-deployed via CI/CD pipeline + refactor
+Attainable:	Functionality parity not feature expansion
+Relevant: 	Platform consistency and Production impact
+Time-bound:	Q2-2026 
+
+
+
+04. Development goal: Python -> C/C++
+Setup existing 3D mesh processing implemented in C/C++ consumed by Python, C#/.NET etc. on Mac OS for debug-step 
+exploration to better understand how the API consumers interface with the underlying native code.  Successful
+completion of this goal could be to present all research here to the team while identifying opportunities for 
+potential future collaboration.
+
+Specific:	Python API, C/C++, PyBind11, C#/.NET and debugging
+Measurable:	Codebase set up and presentation to team delivered
+Attainable:	Learning with shared presentation but not refactoring
+Relevant: 	Cross tech-stack understanding and knowledge transfer
+Time-bound:	Q4-2026 

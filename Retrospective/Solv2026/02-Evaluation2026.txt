@@ -1,0 +1,68 @@
+Eval ideas!
+19-Nov-2026
+
+4x top-level
+2x S/W devel
+2x S/W deploy
+
+
+2x S/W devel
+1. Book club code quality
+2. GDL3D MVC refactor
+
+2x S/W deploy
+1. CI/CD stability -> Tests Nightly
+2. S/W delivery deploys thru year
+
+
+
+Presentations
+Book club code quality presentation
+GDL3D refactor MVP presentation
+DOC3D Python -> C/C++ -> Python
+
+DEMOs
+GDL3D refactor, MVC pattern, increased unit tests coverage and system test for 3D viewer export
+Book club Python demo to show real world code samples applicable to OCAT general [not just H/W]
+
+
+IDEAS
+OCAT genera
+
+DOC3D
+assist broken DevOps [MacOS], gcc/g++ -> clang/clang++, Mesh Viewer setup
+PyBind -> dev goal Python -> C/C++
+
+GDL3D
+Migration PyTorch wheels, UV setup + configuration
+Refactor code as MVC, unit / sytem testing
+Manual testing services, deployments, 3D viewer
+
+DevOps
+Tests Nightly ownership, stability thru regular patching, pinning, upgrade
+PAT replacement initiative to replace obsolete tokens well before deadline
+Increased onwership in stable -> prod deployments, drive release + admin
+UV lock removal and full regression update and testing
+
+
+GH
+Disable auto-scale accross all K8s services
+Efficient image builds - build dev only and copy to stable + prod via digest
+Autmoate Helm deployment via CI/CD - IMP as more Helm deployments available
+GDL3D build PyTorch wheels for CUDA 12.8 for A10, A100, H100
+Lots of documentation how to run various services with payloads and ENV VARs
+Upgrade and/or Port various services to CI/CD pipeline
+Update service gate logic to ensure only valid service deploys across environs
+GDL3D refactor app + core code into packages + clean up GDL3D services
+GDL3D large DTOs refactor - centralize multiple copy/paste versions into 1x package
+Assist logging for durable Azure storage logging for all services
+Lead many deployments to stable and prod
+PAT removal
+ARC runner update	Actions Runner Controller
+pdm -> just transition
+
+
+
+2025
+TDD presentation
+CI/CD presentation
