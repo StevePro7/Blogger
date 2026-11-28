@@ -1,0 +1,212 @@
+Transbot Notes
+28-Nov-2026
+
+REFERENCE
+chat.md
+D:\GitHub\StevePro8\SegaMasterSystemLinux\z80
+
+
+What needs care
+We can’t mechanically put every `.inc` inside a C function:
+
+- **Assembler syntax differs:** Transbot uses WLA-DX; SDCC inline assembly uses its own assembler syntax.
+- **Calling conventions matter:** many original routines exchange values in registers or jump into shared code rather than returning like C functions.
+- **Memory and interrupts are tightly coupled:** the original uses fixed RAM addresses, its own reset and interrupt vectors, and raster timing. Those must be reconciled with SDCC’s startup and SMSlib, not simply combined.
+- **Original sound is custom:** we can initially retain its assembly driver and data. PSGlib can replace it later, but the two should not independently control the PSG at the same time.
+- **ROM addresses matter:** some original data contains absolute pointers, so moving it requires relocation or preserving its expected layout.
+
+
+I’d start with a small vertical slice: establish the build and module layout, then port startup and the title using carefully adapted assembly routines. Compare the result against the original in Emulicious before moving to input, interrupts, sound, and gameplay. SMSlib APIs can replace original routines where their behavior matches; timing-sensitive code can remain assembly until we understand it.
+
+A matching MD5 is unlikely once SDCC and library startup are introduced, so the target would be matching behavior and presentation, validated against the original—not necessarily identical bytes. I wouldn’t replace the current project until we agree on the new baseline.
+
+User: I like this approach but could we pls leave top-level TransbotC untouched - I have created a new top-level folder TransbotCnew with a sub-folder "dev" to mirror VanHalenDEmoSMS could we pls start with the small vertical slice there
+
+Copilot: I’ll build the new slice in TransbotCnew/, leaving TransbotC/ unchanged. I’ll use the demo’s module layout and retain a real original Z80 routine behind a C interface, then test the build and title assets.
+
+
+
+make test runs two separate kinds of tests. Python coordinates them, but only one uses sz80:
+
+Python unit tests — test_export_assets.py tests the asset exporter’s validation logic directly in Python, including invalid and truncated streams. It does not use sz80.
+
+Z80 decoder test — SDCC compiles test_rle.c together with the actual inline assembly from rle_manager.c. The Python script run_rle_test.py then launches sz80, SDCC’s Z80 CPU simulator.
+
+
+
+The normal make build does not require sz80; it’s only needed for make test.
+
+User: RLE stands for Runtime Length Encoding, correct? So what is it really here and why is it used here?
+
+Copilot: Almost — RLE stands for Run-Length Encoding. It’s a simple form of compression: instead of storing a repeated byte many times, you store the byte and the number of times it repeats.
+
+What it means in Transbot
+Transbot uses its own RLE format for graphics and some tilemap data. The decoder in rle_manager.c understands two kinds of runs:
+
+Repeated run: a count followed by one byte to repeat.
+Literal run: a count followed by that many different bytes to copy.
+
+
+Why the “lanes”?
+The original decoder doesn’t write each stream contiguously. It writes one byte, skips ahead by two or four bytes, and then writes the next. It repeats that for each lane, producing interleaved output:
+
+Lane 0:  A A B
+Lane 1:  X Y Z
+
+Output:  A X A Y B Z
+This helps compress graphics because corresponding bytes can contain long runs, even if the final interleaved bytes do not. The decoded data is then uploaded to the Master System’s video memory with SMSlib.
+
+Why use it?
+Primarily to save cartridge ROM space. Repeated patterns are common in graphics, and the Z80 can decompress this format without needing a complex decoder. The trade-off is that the game must spend time and RAM decompressing the data before displaying it.
+
+The Python runner you tagged, run_rle_test.py, doesn’t perform the decompression itself: it starts sz80 to execute the actual Z80 decoder and checks the test result.
+
+User: OK - can we move on to the demo screen? I am not going to worry about the secret select screen because I would hack the final ROM with the 3x bytes in game_screen.inc instead
+
+Copilot: I’ll trace the original title-to-demo transition and the code the demo actually uses, then carry that behavior into the new hybrid project without adding the secret-select screen.
+
+
+Why $2519 is recorded-input playback
+In input_manager.inc, the input update checks a flag and, when bit 3 is set, jumps to LABEL_2519 instead of reading the controller ports.
+
+The demo setup in game_screen.inc sets that flag and copies five initial state bytes into RAM. Those bytes are in vector_manager.inc:
+
+.db $02 $00 $00 $80 $7A
+
+
+Why 1,516 frames
+The data at $7A80 is a sequence of duration, input byte pairs, ending with a zero duration. The routine applies each input for the specified number of updates. Its first pairs are:
+
+0C 00   → input $00 for 12 updates
+0D 08   → input $08 for 13 updates
+0B 09   → input $09 for 11 updates
+02 08   → input $08 for 2 updates
+I summed all the duration bytes up to the terminator at $7C9A: 269 pairs, totaling 1,516 input updates. The update routine is called from the VBlank handler, so those correspond to 1,516 VBlank frames during uninterrupted playback.
+
+
+
+What I added to TransbotCnew
+
+Stage loading: engine_content_manager_load_stage() in the content manager loads the palette, then decodes and uploads the stage tiles from $5116 to VRAM 0x2C00. It also decodes the stage map from $4446 into the decode buffer, where the scroll code will read it.
+Game screen: screen_game_screen_load() in the new dev/screen/game_screen.{c,h} calls the loader and clears the name table and sprites. Press button 1 or 2 on the title screen to reach it. The BG palette is loaded but nothing is drawn yet, so it shows blank.
+Exporter and tests: export_assets.py now extracts and validates the two new streams. test_rle.c checks both decoded streams against hashes from an independent Python decoder. The README is updated.
+The $0429 setup copies 0x1240 bytes to VRAM, but only the first 0xC00 are real stage tiles. The rest is stale buffer data that the original overwrites immediately with the cleared name table, so I skipped it.
+
+Why nothing is drawn yet: the background is built by the scroll engine at $2957, $29FA and $2C95. It streams meta-tile columns into RAM buffers at fixed addresses ($C112–$C12E, $D000–$D8xx). The object, collision and map code also uses fixed addresses from $C100 to $C61F and $DE00.
+
+Next step: I plan to put the original RAM layout at those fixed addresses and move the SDCC data out of the way. Then I'd port the scroll engine ($2957 → $2C95/$29FA) so the first stage background appears. Audio stays deferred, as you chose.
+
+Your NOTES.md only holds scratch notes about the sz80 test approach, so nothing in it changed the plan. TransbotC and TransbotCnew01 are untouched.
+
+Should I go ahead with the RAM layout and scroll engine port?
+
+User: OK - Should I go ahead with the RAM layout and scroll engine port?
+
+Copilot: Yes, I'll go ahead. First I'll read the interrupt handler, since it's what drives the scroll drawing and the VDP scroll registers.
+
+
+
+RAM layout
+The ported original routines use fixed RAM ($C000-$C61F variables, $D000 decode buffer). The link uses --data-loc 0xC620 so SDCC and SMSlib variables sit above the original block, and engine_rle_buffer is fixed at $D000 (dev/engine/original_ram.h names the original variables used from C). In the original, ld hl, _DATA_8_/ld de, _DATA_F_ use ROM addresses as the literals 8 and 15; the converter emits those as plain numbers. ''' open(p,'w').write(s) E make clean >/dev/null; make test all 2>&1 | tail -4
+
+I've done the RAM layout and scroll engine port. The stage-1 desert background now draws and scrolls in Emulicious. I checked this with an auto-start build of the same code, in a scratch folder I've since deleted; I didn't test pressing a button on the title screen to enter the game. A clean make test all passes.
+
+RAM layout
+
+The link now uses --data-loc 0xC620, so SMSlib and SDCC variables sit above the original's fixed $C000–$C61F block. I confirmed this in the map file.
+engine_rle_buffer is fixed at $D000, where the original scroll tables expect it.
+original_ram.h names the original variables that the C code touches.
+Scroll engine
+
+Converter: tools/port_asm.py converts the original WLA routines to SDCC assembler. These are the scroll manager, the $2D01–$2D6F block, the VDP helpers and the VBlank column streaming.
+Verification: make test now assembles the converted code at the original addresses and requires all 1,228 bytes to equal the ROM. It also checks that the generated file scroll_manager_z80.s is up to date.
+ASM quirk: the original writes ld hl,_DATA_8_ and ld de,_DATA_F_ to mean the numbers 8 and 15. The converter emits plain numbers for those. It's noted in the README.
+Interrupts: game_screen.c ports the $0FA6 frame and line scroll-register writes to SMSlib's frame and line interrupt hooks. The line counter is $7F, as in the original.
+Entering the game: pressing button 1 or 2 on the title now starts this scrolling background. The main loop in main.c calls the scroll update each frame afterwards.
+
+
+
+1. file list: partial entries may carry an entry symbol; gfx data goes to bank 2.
+s=s.replace(''' ("engine/interrupt_manager.inc", 143, 154), # tables read by collision code ''',''' ("engine/interrupt_manager.inc", 143, 154), # tables read by collision code ("engine/interrupt_manager.inc", 109, 141, "_orig_vblank_columns"), ''') s=s.replace('''# Original label -> symbol visible to C (sdcc prefixes C names with an underscore). EXPORTS = {''','''# Files whose data is placed in switchable ROM bank 2 (always mapped at $8000). BANKED_FILES = ("content/gfx_data.inc",)
+
+Original label -> C-callable wrapper (the routines trash every register).
+EXPORTS = { "LABEL_429": "_orig_screen_setup", "LABEL_6A9": "_orig_stage_start", "LABEL_2C95": "_orig_scroll_draw",''') s=s.replace(''' "LABEL_2C95": "_orig_scroll_draw", "LABEL_29FA"''',''' "LABEL_29FA"''') s=s.replace(''' "LABEL_2864": "_orig_vram_copy", "LABEL_27D3": "_orig_clear_vram_tables", }''','''}
+
+Original data label -> plain symbol visible to C.
+ALIASES = { "DATA_4957": "_boot_font", "DATA_58F6": "_boot_tiles_a", "DATA_6455": "_boot_tiles_b", "DATA_6E4E": "_boot_tiles_c", "DATA_3F4F": "_title_tiles", "DATA_430A": "_title_map", "DATA_2584": "_title_text", "DATA_5116": "_stage_tiles", "DATA_4446": "_stage_map", }''') s=s.replace(''' if token in EXPORTS and self.relocatable: out.append(EXPORTS[token] + "::")''',''' if self.relocatable and token in ALIASES: out.append(ALIASES[token] + "::") if self.relocatable and token in EXPORTS: self.wrappers.append((EXPORTS[token], token))''') s=s.replace(''' self.defined = set() self.used = set()
+
+
+
+Gameplay (object system) slice
+tools/port_asm.py convert turns the original gameplay files (objects, stage, map, scroll, score, collision, graphics data) into build/original_game.s, which is linked with the C code; dev/engine/original_game.h declares it. The graphics data lives in ROM bank 2, which main.c maps once. game_screen.c runs the original per-frame routines from the SMSlib frame interrupt and the main loop.
+
+Findings worth keeping:
+
+The original init table ($003B) sets VDP register 6 to $FB, so sprite tiles come from VRAM $0000. SMSlib defaults to $2000 (the boot font), so screen_game_screen_load() writes $FB to register 6.
+The original object code writes to the VDP from the main loop, which the original ran with its own interrupt timing. Under SMSlib an interrupt between the two bytes of a VDP command corrupted registers (the player sprite turned into font letters), so screen_game_screen_update() runs with interrupts masked.
+ROM pointers that the original compared as literals ($2B49, $2C0B) are rewritten to symbols by the converter, since the code is relocated.
+make test also checks the stage streams inside the built ROM against the original and runs the original decoders and scroll setup in sz80. E echo ok
+Yes, the red letters were the player sprite. Its graphics were wrong because of two bugs, and I've fixed both. The ship now draws correctly and stays correct, and the stage, HUD, "PLAYER-1 START" banner and parallax look right.
+
+Headless emulator check. Genesis Plus GX does emulate the Master System, and I used it through ~/.copilot/session-state/…/files/sms_probe.c to run the ROM without opening a window. It reads the game's RAM and writes screenshots at chosen frames.
+
+What was wrong:
+
+Wrong sprite tile base. The original game sets VDP register 6 to $FB, so sprite tiles come from VRAM $0000. SMSlib defaults to $2000, where the boot font is stored. I now write $FB in screen_game_screen_load() in game_screen.c.
+An interrupt race. After that fix the ship was right at first, then turned into letters. The six tile numbers 0c,05,00,06,07,0a spell L,E,space,F,G,J in the font's order, so register 6 had been reset to $FF. The original object code writes to the VDP from the main loop. If SMSlib's interrupt landed between the two bytes of a VDP command, the registers were corrupted. Masking interrupts around screen_game_screen_update() fixed it, and the ship is still correct at frame 898.
+I also fixed two relocated pointers ($2B49 and $2C0B) in the converter, and set up the original's interrupt-disabled setup sequence.
+
+Tests.
+
+make test all passes.
+New sz80 checks cover the original stage decoders, the scroll setup, and the screen setup and stage start.
+A new ROM test compares the stage data inside build/transbot.sms with the original.
+The README is updated with these findings.
+Caveats and open items:
+
+Interrupts are now off for the whole update. If it ever runs longer than a frame, the line-interrupt scroll split could jitter. I haven't measured the update time. The cleaner fix is to mask interrupts only around the VDP writes.
+No enemies appeared in the first 15 seconds with no input. I haven't checked whether the original spawns them that early.
+Player movement and shooting haven't been tested yet. The probe can inject button presses for that.
+
+
+two default 16 KB banks, so the ROM stays 32 KB with no bank switching).
+
+
+relocating the code moves them, so these literals become label references.
+DATA_POINTERS = (0x1A6E, 0x1B42, 0x1C06, 0x1CBA, 0x1D56, 0x1D9F, 0x1DBE, 0x1FC5, 0x1FD6, 0x202B, 0x2085, 0x20F1, 0x218E, 0x21FA, 0x236A)
+
+
+
+Problems found and fixed on the way:
+
+Overlap with the SEGA header. At 32 KB, the startup code landed on top of the header at $7FF0, which would have broken the cartridge. The tests didn't catch it, so I added a check that the ROM is 32,768 bytes and that the header still reads TMR SEGA. To make room I dropped PSGlib and replaced it with the same four PSG-mute writes the original boot code uses. Audio was already deferred. The original's sound engine isn't PSGlib format, so I plan to port it as Z80 code.
+A hang at around 10 seconds of play, which is probably why the enemy graphics looked wrong. Enemy code loads its animation tables by their original ROM addresses, for example ld hl,$1FD6. Once the code was relocated, those addresses pointed at unrelated bytes. In the first 48 KB build this happened to work by luck. After the change the game hung with RAM full of 0x3f. The converter in port_asm.py now turns the 15 table addresses (DATA_POINTERS) into label references, including ones into the middle of a table. A new test, tests/test_relocation.py, fails if a numeric address comes back.
+
+
+VRAM base = found - 0x2C00
+
+
+
+Black screen on Emulicious
+
+Cause: the devkit startup code only clears about 254 bytes of RAM from $C000. I had moved the SDCC variables up to $C620 to leave room for the original game's RAM, so SMSlib's own variables were never cleared. That includes the interrupt handler pointers. Emulators that zero RAM hid this. Emulicious and real hardware don't, so the first interrupt jumped to a garbage address.
+Fix: I added dev/crt0_sms.s, a copy of the devkit startup file whose only change is clearing $C000–$DFEE. The Makefile builds and links it.
+Test: I filled RAM with random bytes before power-on and ran six seeds. All six boot to identical frames.
+Black tiles in the background (Kega Fusion)
+
+Cause: the sprite upload used SMSlib's SMS_VRAMmemcpy, which turns interrupts back on inside my frame handler. The original handler keeps them off. A line interrupt could then fire in the middle of the first screen draw and corrupt the VDP address. That dropped name-table cells.
+Evidence: VRAM dumps showed five cells still holding the clear value (row 17 columns 21–23, row 23 columns 30–31) in my ROM but not in the original.
+Fix: the handler now uses plain port writes for the sprite table. The black cells are gone at the first frames and at later frames.
+Related change: this was probably also what turned the player sprite into letters earlier. With it fixed, I removed the di/ei I had added around the main-loop update. Frame output is identical with and without it.
+
+
+CRT0 is the startup code that runs before C’s main(): it sets up the stack, initializes RAM and SMSlib, and connects the interrupt handlers.
+
+
+One correction: the comment in the project copy says it clears through $DFEE, but the actual instruction clears through $DEEE. That is still enough to clear the relocated variables and the original game's work RAM. My earlier explanation repeated the incorrect comment; sorry about that. Also, the random-RAM test supported this as the cause of the Emulicious startup issue, but I haven't independently confirmed it in Emulicious.
+
+User: I have tested on Emulicious and now running OK Next thing I would like to hack is to set the byte $0f to set all 4x bits of the lower nibble that are set from the secret select screen e.g. in the original code we had ld a, (RAM_C100) ; stevepro before 3a 12 c0 but I hacked to this ld a, $0f ; stevepro after! nop ; stevepro after! 3e 0f 00
+
+i.e. BEFORE 000003c8: edb0 3a12 c032 00c1
+
+AFTER 000003c8: edb0 3e0f 0032 00c1
