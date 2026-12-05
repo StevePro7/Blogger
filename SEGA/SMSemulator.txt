@@ -1,0 +1,46 @@
+SMS emulator
+05-Dec-2026
+
+https://github.com/drhelius/gearsystem
+
+D:\D:\GitHubX\drhelius
+git clone https://github.com/drhelius/Gearsystem.git
+
+Launch VS 2026
+Gearsystem.sln
+D:\GitHubX\drhelius\Gearsystem\platforms\windows
+
+Build errors as do not have 
+SDL3
+
+Windows: May need Visual C++ Redistributable and OpenGL Compatibility Pack
+
+NB: I already had this installed
+Visual C++ Redistributable
+https://go.microsoft.com/fwlink/?LinkId=746572
+
+I installed
+OpenGL Compatibility Pack
+https://apps.microsoft.com/detail/9nqpsl29bfff
+
+However I still needed to
+Download SDL3
+https://github.com/libsdl-org/SDL/releases
+SDL3-devel-3.4.22-VC.zip
+
+Download + extract into here
+D:\GitHubX\drhelius\Gearsystem\platforms\windows\dependencies
+
+Build SLN
+Run
+
+D:\GitHubX\drhelius\Gearsystem\platforms\windows\debug\Gearsystem.exe (process 31112) exited with code -1073741515 (0xc0000135).
+To automatically close the console when debugging stops, enable Tools->Options->Debugging->Automatically close the console when debugging stops.
+Press any key to close this window . . .
+
+Why?
+Because we need SDL3.dll in the folder along
+GameSystem.exe
+D:\GitHubX\drhelius\Gearsystem\platforms\windows\debug
+
+Works!
